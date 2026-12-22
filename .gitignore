@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+backend/.venv/
+
+# Build output
+.next/
+out/
+dist/
+
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+backend/.env
+backend/.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
