@@ -1,0 +1,11 @@
+{
+  "role": "role-senior-backend",
+  "candidate": "Alex Morgan",
+  "consent_recording": true,
+  "transcript": [
+    {"question": "Describe a backend system you designed.", "answer": "I designed an order service using PostgreSQL, an API gateway, and a queue for asynchronous notifications. I chose the queue to isolate failures and sized it using peak traffic estimates."},
+    {"question": "Tell me about a production issue you debugged.", "answer": "P95 latency doubled after a deployment. I correlated traces with database query metrics, found an N+1 query, added a join and indexes, then verified recovery with dashboards."},
+    {"question": "How would you test a service with distributed dependencies?", "answer": "I use contract tests for service boundaries, integration tests with containers, and fault injection to validate retries and circuit breakers."},
+    {"question": "How do you communicate technical tradeoffs?", "answer": "I explain options, constraints, risks, and a recommendation, then document the decision and measurable follow-up metrics."}
+  ]
+}
