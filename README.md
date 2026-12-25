@@ -1,73 +1,86 @@
-# ai-interviewer2# Sage AI Interview Platform
+# Sage AI Interview Platform
 
-Production-oriented text-first AI interview MVP. It includes a Next.js candidate experience, FastAPI API, modular OpenAI provider, evidence-based assessment, Supabase/Postgres migration, and focused tests.
+Text-first AI interview MVP. Next.js owns the app API and PostgreSQL persistence through Prisma 8; FastAPI is an AI-provider service only.
 
-## Stage 1: text interview
+## Requirements
 
-### Prerequisites
-- Node.js 20+
-- Python 3.11+
-- Supabase CLI (optional for migrations)
+- Node.js 20.9+
+- Python 3.11+ (Python 3.12 recommended)
+- PostgreSQL 15+ (local PostgreSQL or Supabase)
+- `uv` for the Python environment
 
-### Local setup
+## Local setup
 
-1. Copy environment templates:
-   - `copy .env.example .env.local`
-   - `copy backend\.env.example backend\.env`
-2. Install and start the frontend:
+1. Copy the environment templates:
+   ```powershell
+   Copy-Item .env.example .env.local
+   Copy-Item backend\.env.example backend\.env
+   ```
+   Set `DATABASE_URL` in `.env.local`. For local PostgreSQL, create the database named in the URL first. `AI_SERVICE_API_KEY` may be left blank for local development; if set, use the same value in both environment files.
+2. Install Node dependencies and create the database schema:
    ```powershell
    npm install
+   npm run contract:emit
+   npm run db:migrate
+   npm run seed:demo
+   ```
+   Review the initial migration package in `migrations\app\` before applying it. `db:migrate` changes the configured database.
+3. Start FastAPI in terminal 1:
+   ```powershell
+   Set-Location backend
+   uv venv --python 3.12 .venv312
+   uv pip install --python .venv312\Scripts\python.exe -r requirements.txt
+   .\.venv312\Scripts\python.exe -m uvicorn app.main:app --reload --port 8001
+   ```
+4. Start Next.js in terminal 2:
+   ```powershell
    npm run dev
    ```
-3. Install and start the API in a second terminal:
-   ```powershell
-   cd backend
-   py -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   uvicorn app.main:app --reload --port 8000
-   ```
-4. Open `http://localhost:3000`.
+5. Open `http://localhost:3000`.
 
-The API works without `OPENAI_API_KEY` using a deterministic local fallback for development and tests. Set the key for live interview generation and structured JSON assessment.
+Without `OPENAI_API_KEY`, FastAPI uses deterministic local question and assessment fallbacks. Set the key and `OPENAI_MODEL` for live AI responses. FastAPI exposes only the internal AI endpoints; Next.js persists roles, interviews, transcript turns, and assessments through Prisma.
+
+## Prisma workflow
+
+- Edit `src\prisma\contract.prisma`, then run `npm run contract:emit`.
+- Review new migration packages under `migrations\app\` before applying them with `npm run db:migrate`.
+- `npm run db:verify` checks the live schema and Prisma contract.
+- `npm run seed:demo` is safe to rerun; it upserts the demo organization and approved Senior Backend Engineer role.
+- `DATABASE_POOL_MAX` defaults to `5`. Use `1` when connecting through a server-side transaction pooler such as Supabase's pooler.
+
+The initial Prisma migration mirrors the Supabase SQL schema, including its Auth foreign key, check constraints, and RLS policies. Prisma's contract currently models the tables, fields, and application foreign keys; keep Supabase-specific Auth/RLS/check-constraint changes in reviewed migration packages as well. The original SQL migration remains available for Supabase-native deployments. **Do not apply both initial migrations to the same database.** To adopt a database that already ran the Supabase SQL migration, verify it and establish its Prisma signature rather than replaying the initial Prisma migration.
 
 ## Tests
 
 ```powershell
-cd backend
-pip install -r requirements.txt
-pytest -q
+Set-Location backend
+uv pip install --python .venv312\Scripts\python.exe -r requirements.txt
+.\.venv312\Scripts\python.exe -m pytest -q
 ```
 
-## Database
+The backend tests cover the AI service's question and assessment contracts, insufficient evidence for short answers, and service-key enforcement.
 
-Apply `supabase/migrations/20261222000000_initial.sql` through Supabase SQL Editor or:
+## Architecture
 
-```powershell
-supabase db push
-```
+- `app\api\` — same-origin Next.js API routes backed by Prisma.
+- `src\prisma\` — Prisma 8 contract, generated contract artifacts, and pooled database client.
+- `backend\app\` — FastAPI AI provider service; candidate transcript content is treated as untrusted input.
+- `supabase\migrations\` — Supabase SQL schema/RLS migration for Supabase-native setup.
+- `migrations\app\` — Prisma 8 migration packages for the Next.js application.
 
-The migration creates organization-scoped tables, row-level-security foundations, transcript history, assessments, reviews, and deletion requests. The MVP currently uses an in-memory store for fast local development; replace `app/store.py` with PostgreSQL repositories before production.
+## Voice stage
 
-## Stage 2: real-time voice
-
-Keep the interview and assessment boundaries unchanged. Add a Pipecat session pipeline behind `backend/app/voice/`:
+Keep the same persisted interview and transcript model when adding Pipecat under `backend\app\voice\`:
 1. Deepgram streams candidate audio to text.
-2. FastAPI sends transcript turns through the existing AI provider.
-3. ElevenLabs synthesizes the interviewer's next question.
-4. The session writes the same transcript and assessment records.
+2. FastAPI sends transcript turns through the AI provider.
+3. ElevenLabs synthesizes the next question.
+4. The Next.js API writes the same transcript and assessment records.
 
-## Deployment
+## Deployment and security
 
-- Frontend: deploy the repository to Vercel and set `NEXT_PUBLIC_API_URL` to the public API origin.
-- Backend: deploy `backend/` to a Python host (for example Render, Railway, Fly.io, or Azure App Service).
-- Set CORS origins, OpenAI, Supabase, and database secrets in the hosting platform.
-- Run the Supabase migration and configure production RLS policies for every table.
-- Never expose Supabase service-role or OpenAI keys to the browser.
+- Deploy Next.js to Vercel with private `DATABASE_URL`, `DATABASE_POOL_MAX`, and `AI_SERVICE_URL` environment variables.
+- Deploy FastAPI separately and set `APP_ENV=production`, `AI_SERVICE_API_KEY`, `OPENAI_API_KEY`, and `OPENAI_MODEL`. Set the matching `AI_SERVICE_API_KEY` in the Next.js environment.
+- Run reviewed Prisma migrations as a deployment step; do not run migrations automatically on every application start.
+- Never expose database, service-role, OpenAI, or AI-service keys through `NEXT_PUBLIC_` variables.
 
-## Security and fairness
-
-- Candidate content is supplied to the model as untrusted transcript data.
-- Assessment output is evidence-based and always marked for human review.
-- Protected characteristics and appearance/accent/personality are excluded from scoring instructions.
-- Employment decisions remain outside the platform.
+This MVP does not yet authenticate Next.js candidate/admin requests or bind database queries to a Supabase user JWT. Its service key protects only the FastAPI AI service. Do not expose the Next.js API publicly for real candidate or employment data until Supabase Auth, organization/role authorization, invitation validation, and request-scoped RLS are implemented and tested. Employment decisions remain with human reviewers.

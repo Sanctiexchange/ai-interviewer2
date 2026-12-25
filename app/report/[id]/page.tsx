@@ -2,13 +2,22 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-
-type Assessment = { items:{competency_id:string;score:number;evidence:string[];explanation:string;missing_information:string[];insufficient_evidence:boolean}[]; strengths:string[]; learning_gaps:string[]; candidate_feedback:string; reviewed:boolean };
+import { apiRequest, type Assessment } from "../../../lib/api";
 
 export default function ReportPage() {
-  const params = useParams();
+  const { id } = useParams<{ id: string }>();
   const [assessment,setAssessment] = useState<Assessment|null>(null);
-  useEffect(() => { fetch(`http://localhost:8000/api/interviews/${params.id}/assessment`).then(r => r.json()).then(setAssessment); }, [params.id]);
+  const [error,setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    apiRequest<Assessment>(`/api/interviews/${id}/assessment`)
+      .then(data => { if (active) setAssessment(data); })
+      .catch((requestError: unknown) => {
+        if (active) setError(requestError instanceof Error ? requestError.message : "Could not load the assessment.");
+      });
+    return () => { active = false; };
+  }, [id]);
+  if (error && !assessment) return <main role="alert" style={{padding:40, color:"#b42318"}}>{error}</main>;
   if (!assessment) return <main style={{padding:40}}>Generating report…</main>;
   const labels:{[key:string]:string} = {"system-design":"System Design","python":"Python Engineering","debugging":"Debugging","communication":"Communication"};
   return (
@@ -35,6 +44,16 @@ export default function ReportPage() {
         </div>
         <div style={{ background:"#fff", borderRadius:14, padding:24, marginTop:18 }}>
           <h3>Candidate feedback</h3><p style={{ lineHeight:1.7 }}>{assessment.candidate_feedback}</p>
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(2,1fr)", gap:18, marginTop:18 }}>
+          <div style={{ background:"#fff", borderRadius:14, padding:24 }}>
+            <h3>Demonstrated strengths</h3>
+            {assessment.strengths.length ? <ul>{assessment.strengths.map((strength, index) => <li key={index}>{strength}</li>)}</ul> : <p>No strengths were identified in the available evidence.</p>}
+          </div>
+          <div style={{ background:"#fff", borderRadius:14, padding:24 }}>
+            <h3>Areas to develop</h3>
+            {assessment.learning_gaps.length ? <ul>{assessment.learning_gaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul> : <p>No learning gaps were identified.</p>}
+          </div>
         </div>
       </section>
     </main>

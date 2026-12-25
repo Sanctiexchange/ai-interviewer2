@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
-from .routers import admin, interviews
+from .routers import ai
 
 load_dotenv()
 
@@ -13,7 +13,14 @@ app = FastAPI(
     description="Text-first interview MVP with modular AI assessment.",
 )
 
-origins = [value.strip() for value in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")]
+origins = [
+    value.strip()
+    for value in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001",
+    ).split(",")
+    if value.strip()
+]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -22,8 +29,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(admin.router)
-app.include_router(interviews.router)
+app.include_router(ai.router)
 
 
 @app.get("/health")

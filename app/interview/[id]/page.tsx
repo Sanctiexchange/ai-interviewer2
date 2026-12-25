@@ -2,34 +2,51 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-
-type Interview = { id:string; candidate_name:string; status:string; transcript:{question:string;answer:string}[]; current_question:string|null };
+import { apiRequest, type Interview } from "../../../lib/api";
 
 export default function InterviewPage() {
-  const params = useParams();
+  const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [interview,setInterview] = useState<Interview|null>(null);
   const [answer,setAnswer] = useState("");
   const [loading,setLoading] = useState(false);
+  const [error,setError] = useState("");
 
   useEffect(() => {
-    fetch(`http://localhost:8000/api/interviews/${params.id}`).then(r => r.json()).then(setInterview);
-  }, [params.id]);
+    let active = true;
+    apiRequest<Interview>(`/api/interviews/${id}`)
+      .then(data => { if (active) setInterview(data); })
+      .catch((requestError: unknown) => {
+        if (active) setError(requestError instanceof Error ? requestError.message : "Could not load this interview.");
+      });
+    return () => { active = false; };
+  }, [id]);
+
+  useEffect(() => {
+    if (interview?.status === "completed") router.replace(`/report/${id}`);
+  }, [id, interview?.status, router]);
 
   async function submit() {
     if (!answer.trim()) return;
     setLoading(true);
-    const response = await fetch(`http://localhost:8000/api/interviews/${params.id}/answers`, {
-      method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ answer })
-    });
-    const updated = await response.json();
-    setInterview(updated);
-    setAnswer("");
-    setLoading(false);
+    setError("");
+    try {
+      const updated = await apiRequest<Interview>(`/api/interviews/${id}/answers`, {
+        method:"POST",
+        body:JSON.stringify({ answer }),
+      });
+      setInterview(updated);
+      setAnswer("");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not submit your answer.");
+    } finally {
+      setLoading(false);
+    }
   }
 
+  if (error && !interview) return <main role="alert" style={{padding:40, color:"#b42318"}}>{error}</main>;
   if (!interview) return <main style={{padding:40}}>Loading interview…</main>;
-  if (interview.status === "completed") router.replace(`/report/${params.id}`);
+  if (interview.status === "completed") return <main style={{padding:40}}>Preparing your report…</main>;
 
   const number = interview.transcript.length + 1;
   return (
@@ -51,6 +68,7 @@ export default function InterviewPage() {
         )}
         <textarea value={answer} onChange={e => setAnswer(e.target.value)} placeholder="Type your answer…" style={{ width:"100%", minHeight:180, resize:"vertical", border:"1px solid #d8deea", borderRadius:14, padding:20, marginTop:28, outline:"none", lineHeight:1.6 }} />
         <div style={{ display:"flex", justifyContent:"flex-end", marginTop:16 }}>
+          {error && <p role="alert" style={{ color:"#b42318", marginRight:"auto" }}>{error}</p>}
           <button onClick={submit} disabled={!answer.trim() || loading} style={{ border:0, borderRadius:10, background:"#375fe8", color:"#fff", padding:"13px 22px", fontWeight:700 }}>
             {loading ? "Evaluating…" : "Submit answer"}
           </button>

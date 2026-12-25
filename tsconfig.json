@@ -21,7 +21,10 @@
         "name": "next"
       }
     ],
-    "incremental": true
+    "incremental": true,
+    "types": [
+      "node"
+    ]
   },
   "include": [
     "next-env.d.ts",

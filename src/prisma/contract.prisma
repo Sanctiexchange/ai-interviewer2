@@ -1,0 +1,134 @@
+// use prisma-8
+
+capabilities {
+  +postgres15
+  +postgresDriver
+}
+
+namespace public {
+  model Organization {
+    id            Uuid         @id @default(sql`gen_random_uuid()`)
+    name          String
+    retentionDays Int          @default(365) @map("retention_days")
+    createdAt     DateTime(precision: 6) @default(now()) @map("created_at")
+    profiles      Profile[]
+    roleVersions  RoleVersion[]
+    invitations   Invitation[]
+    interviews    Interview[]
+
+    @@map("organizations")
+  }
+
+  model Profile {
+    id             Uuid         @id
+    organizationId Uuid         @map("organization_id")
+    role           String
+    displayName    String?      @map("display_name")
+    organization   Organization @relation(fields: [organizationId], references: [id], index: false)
+    reviews        ReviewHistory[]
+    deletionRequests DeletionRequest[]
+
+    @@map("profiles")
+  }
+
+  model RoleVersion {
+    id             Uuid         @id @default(sql`gen_random_uuid()`)
+    organizationId Uuid         @map("organization_id")
+    name           String
+    description    String
+    competencies   Json(storage: jsonb)
+    version        Int          @default(1)
+    approved       Boolean      @default(false)
+    createdAt      DateTime(precision: 6) @default(now()) @map("created_at")
+    organization   Organization @relation(fields: [organizationId], references: [id], index: false)
+    invitations    Invitation[]
+    interviews     Interview[]
+
+    @@map("role_versions")
+  }
+
+  model Invitation {
+    id            Uuid         @id @default(sql`gen_random_uuid()`)
+    organizationId Uuid        @map("organization_id")
+    roleVersionId Uuid         @map("role_version_id")
+    candidateEmail String      @map("candidate_email")
+    token         String       @unique(map: "invitations_token_key")
+    expiresAt     DateTime(precision: 6) @map("expires_at")
+    consumedAt    DateTime(precision: 6)? @map("consumed_at")
+    createdAt     DateTime(precision: 6) @default(now()) @map("created_at")
+    organization  Organization @relation(fields: [organizationId], references: [id], index: false)
+    roleVersion   RoleVersion  @relation(fields: [roleVersionId], references: [id], index: false)
+
+    @@map("invitations")
+  }
+
+  model Interview {
+    id               Uuid          @id @default(sql`gen_random_uuid()`)
+    organizationId   Uuid          @map("organization_id")
+    roleVersionId    Uuid          @map("role_version_id")
+    candidateName    String        @map("candidate_name")
+    consentRecording Boolean       @default(false) @map("consent_recording")
+    status           String
+    startedAt        DateTime(precision: 6) @default(now()) @map("started_at")
+    completedAt      DateTime(precision: 6)? @map("completed_at")
+    organization     Organization  @relation(fields: [organizationId], references: [id], index: false)
+    roleVersion      RoleVersion   @relation(fields: [roleVersionId], references: [id], index: false)
+    transcriptTurns  TranscriptTurn[]
+    assessments      Assessment[]
+    deletionRequests DeletionRequest[]
+
+    @@map("interviews")
+  }
+
+  model TranscriptTurn {
+    id                      Uuid       @id @default(sql`gen_random_uuid()`)
+    interviewId             Uuid       @map("interview_id")
+    turnNumber              Int        @map("turn_number")
+    question                String
+    answer                  String
+    transcriptionConfidence Decimal?   @map("transcription_confidence")
+    createdAt               DateTime(precision: 6) @default(now()) @map("created_at")
+    interview               Interview  @relation(fields: [interviewId], references: [id], onDelete: Cascade, index: false)
+
+    @@unique([interviewId, turnNumber], map: "transcript_turns_interview_id_turn_number_key")
+    @@map("transcript_turns")
+  }
+
+  model Assessment {
+    id            Uuid          @id @default(sql`gen_random_uuid()`)
+    interviewId   Uuid          @map("interview_id")
+    rubricVersion String        @map("rubric_version")
+    result        Json(storage: jsonb)
+    modelName     String?       @map("model_name")
+    createdAt     DateTime(precision: 6) @default(now()) @map("created_at")
+    interview     Interview     @relation(fields: [interviewId], references: [id], onDelete: Cascade, index: false)
+    reviews       ReviewHistory[]
+
+    @@map("assessments")
+  }
+
+  model ReviewHistory {
+    id          Uuid       @id @default(sql`gen_random_uuid()`)
+    assessmentId Uuid      @map("assessment_id")
+    reviewerId  Uuid       @map("reviewer_id")
+    corrections Json(storage: jsonb)
+    reviewedAt  DateTime(precision: 6) @default(now()) @map("reviewed_at")
+    assessment  Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade, index: false)
+    reviewer    Profile    @relation(fields: [reviewerId], references: [id], index: false)
+
+    @@map("review_history")
+  }
+
+  model DeletionRequest {
+    id          Uuid       @id @default(sql`gen_random_uuid()`)
+    interviewId Uuid       @map("interview_id")
+    requestedBy Uuid       @map("requested_by")
+    reason      String?
+    requestedAt DateTime(precision: 6) @default(now()) @map("requested_at")
+    completedAt DateTime(precision: 6)? @map("completed_at")
+    interview   Interview  @relation(fields: [interviewId], references: [id], index: false)
+    requester   Profile    @relation(fields: [requestedBy], references: [id], index: false)
+
+    @@map("deletion_requests")
+  }
+}
